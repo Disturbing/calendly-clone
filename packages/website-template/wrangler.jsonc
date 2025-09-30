@@ -9,6 +9,7 @@
 	"compatibility_date": "2025-03-01",
 	"compatibility_flags": [
 		"nodejs_compat",
+		"nodejs_compat_populate_process_env",
 		"global_fetch_strictly_public"
 	],
 	"assets": {
@@ -17,7 +18,22 @@
 	},
 	"observability": {
 		"enabled": true
-	}
+	},
+	"workers_dev": true,
+	"routes": [
+		{
+			"pattern": "book.nullshot.dev",
+			"custom_domain": true
+		}
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "calendly-clone",
+			"database_id": "PLACEHOLDER_DATABASE_ID",
+			"migrations_dir": "migrations"
+		}
+	],
 	/**
 	 * Smart Placement
 	 * Docs: https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
