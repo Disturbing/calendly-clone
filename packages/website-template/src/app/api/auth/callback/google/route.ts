@@ -3,6 +3,7 @@ import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { exchangeCodeForTokens, getGoogleUserInfo, calculateTokenExpiration } from '@/lib/google-oauth';
 import { encrypt } from '@/lib/encryption';
 import { createDB } from '@/lib/db';
+import { createSession, setSessionCookie } from '@/lib/session';
 
 /**
  * OAuth callback route for Google authentication
@@ -64,9 +65,10 @@ export async function GET(request: NextRequest) {
     // Check if admin already exists
     const existingAdmin = await dbClient.admin.getAdminByGoogleId(userInfo.sub);
     
+    let admin;
     if (existingAdmin) {
       // Update existing admin with new tokens
-      await dbClient.admin.updateAdmin(existingAdmin.id, {
+      admin = await dbClient.admin.updateAdmin(existingAdmin.id, {
         access_token: encryptedAccessToken,
         refresh_token: encryptedRefreshToken,
         token_expires_at: tokenExpiresAt,
@@ -75,7 +77,7 @@ export async function GET(request: NextRequest) {
       console.log('Updated existing admin:', userInfo.email);
     } else {
       // Create new admin
-      await dbClient.admin.createAdmin({
+      admin = await dbClient.admin.createAdmin({
         google_id: userInfo.sub,
         email: userInfo.email,
         name: userInfo.name || null,
@@ -88,12 +90,16 @@ export async function GET(request: NextRequest) {
       console.log('Created new admin:', userInfo.email);
     }
 
-    // Redirect to availability configuration
-    // In a real implementation, we'd check if admin already exists
-    // For setup flow, always redirect to availability config
-    return NextResponse.redirect(
-      new URL('/admin/setup?step=availability', request.url)
-    );
+    // Create session for the admin
+    const sessionToken = await createSession(admin.id, admin.email);
+    await setSessionCookie(sessionToken);
+
+    // Redirect to availability configuration (setup) or admin dashboard
+    const redirectUrl = admin.created_at === admin.updated_at
+      ? new URL('/admin/setup?step=availability', request.url)
+      : new URL('/admin', request.url);
+    
+    return NextResponse.redirect(redirectUrl);
   } catch (err) {
     console.error('OAuth callback error:', err);
     return NextResponse.redirect(

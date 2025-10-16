@@ -1,16 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Loader } from 'lucide-react';
 
 interface GoogleConnectProps {
   onSuccess: () => void;
+  errorMessage?: string | null;
 }
 
-export function GoogleConnect({ onSuccess: _onSuccess }: GoogleConnectProps) {
+export function GoogleConnect({ onSuccess: _onSuccess, errorMessage }: GoogleConnectProps) {
   const [isConnecting, setIsConnecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(errorMessage || null);
+
+  // Update error if passed from parent
+  useEffect(() => {
+    if (errorMessage) {
+      setError(errorMessage);
+    }
+  }, [errorMessage]);
 
   const handleConnect = async () => {
     try {

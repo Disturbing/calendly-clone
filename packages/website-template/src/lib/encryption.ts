@@ -24,21 +24,21 @@ function getEncryptionKey(): string {
 }
 
 /**
- * Convert hex string to ArrayBuffer
+ * Convert hex string to Uint8Array
  */
-function hexToArrayBuffer(hex: string): ArrayBuffer {
+function hexToUint8Array(hex: string): Uint8Array {
   const bytes = new Uint8Array(hex.length / 2);
   for (let i = 0; i < hex.length; i += 2) {
-    bytes[i / 2] = parseInt(hex.substr(i, 2), 16);
+    bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16);
   }
-  return bytes.buffer;
+  return bytes;
 }
 
 /**
- * Convert ArrayBuffer to hex string
+ * Convert Uint8Array to hex string
  */
-function arrayBufferToHex(buffer: ArrayBuffer): string {
-  return Array.from(new Uint8Array(buffer))
+function uint8ArrayToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 }
@@ -48,7 +48,10 @@ function arrayBufferToHex(buffer: ArrayBuffer): string {
  */
 async function importKey(): Promise<CryptoKey> {
   const keyHex = getEncryptionKey();
-  const keyBuffer = hexToArrayBuffer(keyHex);
+  const keyData = hexToUint8Array(keyHex);
+
+  // Create a new Uint8Array to ensure proper buffer type
+  const keyBuffer = new Uint8Array(keyData);
 
   return crypto.subtle.importKey(
     'raw',
@@ -61,7 +64,7 @@ async function importKey(): Promise<CryptoKey> {
 
 /**
  * Encrypt a string value
- * Returns: base64url-encoded string in format: iv.ciphertext
+ * Returns: hex-encoded string containing IV + ciphertext
  */
 export async function encrypt(plaintext: string): Promise<string> {
   try {
@@ -89,7 +92,7 @@ export async function encrypt(plaintext: string): Promise<string> {
     combined.set(new Uint8Array(ciphertext), iv.length);
 
     // Return as hex string
-    return arrayBufferToHex(combined.buffer);
+    return uint8ArrayToHex(combined);
   } catch (error) {
     console.error('Encryption failed:', error);
     throw new Error('Failed to encrypt data');
@@ -103,7 +106,7 @@ export async function encrypt(plaintext: string): Promise<string> {
 export async function decrypt(encrypted: string): Promise<string> {
   try {
     const key = await importKey();
-    const combined = hexToArrayBuffer(encrypted);
+    const combined = hexToUint8Array(encrypted);
 
     // Extract IV and ciphertext
     const iv = combined.slice(0, IV_LENGTH);
@@ -135,5 +138,5 @@ export async function decrypt(encrypted: string): Promise<string> {
  */
 export function generateEncryptionKey(): string {
   const key = crypto.getRandomValues(new Uint8Array(32));
-  return arrayBufferToHex(key.buffer);
+  return uint8ArrayToHex(key);
 }

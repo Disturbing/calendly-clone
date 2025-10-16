@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, X, Loader } from 'lucide-react';
@@ -8,6 +8,11 @@ import { DAY_NAMES, MAX_RANGES_PER_DAY, type TimeRange } from '@/types/availabil
 
 interface AvailabilityConfigProps {
   onComplete: () => void;
+  initialData?: {
+    weeklyAvailability?: Record<number, TimeRange[]>;
+    slotDuration?: 15 | 30 | 60;
+    timezone?: string;
+  };
 }
 
 // Generate time options in 15-minute increments
@@ -34,11 +39,25 @@ function formatTimeDisplay(time: string): string {
   return `${displayHour}:${minute} ${period}`;
 }
 
-export function AvailabilityConfig({ onComplete }: AvailabilityConfigProps) {
-  const [slotDuration, setSlotDuration] = useState<15 | 30 | 60>(30);
-  const [weeklyAvailability, setWeeklyAvailability] = useState<Record<number, TimeRange[]>>({});
+export function AvailabilityConfig({ onComplete, initialData }: AvailabilityConfigProps) {
+  const [slotDuration, setSlotDuration] = useState<15 | 30 | 60>(initialData?.slotDuration || 30);
+  const [weeklyAvailability, setWeeklyAvailability] = useState<Record<number, TimeRange[]>>(
+    initialData?.weeklyAvailability || {}
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Update state when initialData changes (for edit mode)
+  useEffect(() => {
+    if (initialData) {
+      if (initialData.slotDuration) {
+        setSlotDuration(initialData.slotDuration);
+      }
+      if (initialData.weeklyAvailability) {
+        setWeeklyAvailability(initialData.weeklyAvailability);
+      }
+    }
+  }, [initialData]);
 
   const addTimeRange = (dayOfWeek: number) => {
     const currentRanges = weeklyAvailability[dayOfWeek] || [];
@@ -126,12 +145,17 @@ export function AvailabilityConfig({ onComplete }: AvailabilityConfigProps) {
     }
   };
 
+  // Check if we're in edit mode (have initial data)
+  const isEditMode = Boolean(initialData);
+
   return (
     <div className="min-h-screen p-4 py-12">
       <div className="max-w-4xl mx-auto">
         <div className="bg-white rounded-2xl shadow-xl p-8 border border-warm-gray-200">
           <div className="mb-8">
-            <h2 className="text-3xl font-bold text-navy mb-2">Set Your Availability</h2>
+            <h2 className="text-3xl font-bold text-navy mb-2">
+              {isEditMode ? 'Edit Your Availability' : 'Set Your Availability'}
+            </h2>
             <p className="text-navy-light">
               Configure when you&apos;re available for bookings. You can add multiple time ranges per day.
             </p>
@@ -262,7 +286,7 @@ export function AvailabilityConfig({ onComplete }: AvailabilityConfigProps) {
 
           <div className="flex items-center justify-between pt-6 border-t border-warm-gray-200">
             <p className="text-sm text-navy-light">
-              Step 2 of 2
+              {isEditMode ? 'Update your calendar settings' : 'Step 2 of 2'}
             </p>
             <Button
               onClick={handleSave}
@@ -274,6 +298,8 @@ export function AvailabilityConfig({ onComplete }: AvailabilityConfigProps) {
                   <Loader className="w-4 h-4 mr-2 animate-spin" />
                   Saving...
                 </>
+              ) : isEditMode ? (
+                'Save Changes'
               ) : (
                 'Complete Setup'
               )}

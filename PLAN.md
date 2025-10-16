@@ -167,7 +167,7 @@ CREATE TABLE bookings (
   - `openid`
   - `email`
   - `profile`
-  - `https://www.googleapis.com/auth/calendar.events`
+  - `https://www.googleapis.com/auth/calendar` (full calendar access including events + freebusy)
 - [ ] OAuth params:
   - `access_type=offline` (get refresh token)
   - `prompt=consent` (force consent screen)
@@ -391,7 +391,7 @@ openssl rand -hex 32
      - `openid`
      - `email`
      - `profile`
-     - `https://www.googleapis.com/auth/calendar.events`
+     - `https://www.googleapis.com/auth/calendar` (full calendar access)
 
 2. **OAuth Client ID:**
    - Type: Web application
@@ -409,7 +409,7 @@ const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
 authUrl.searchParams.set('client_id', GOOGLE_CLIENT_ID);
 authUrl.searchParams.set('redirect_uri', REDIRECT_URI);
 authUrl.searchParams.set('response_type', 'code');
-authUrl.searchParams.set('scope', 'openid email profile https://www.googleapis.com/auth/calendar.events');
+authUrl.searchParams.set('scope', 'openid email profile https://www.googleapis.com/auth/calendar');
 authUrl.searchParams.set('access_type', 'offline');  // ← CRITICAL for refresh token
 authUrl.searchParams.set('prompt', 'consent');       // ← CRITICAL to get refresh token
 ```

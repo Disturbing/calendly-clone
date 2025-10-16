@@ -11,7 +11,7 @@ export interface SaveSetupRequest {
 
 /**
  * Save availability configuration and booking settings
- * This is called after OAuth is complete
+ * Note: No auth required for Phase 2 - single admin system
  */
 export async function POST(request: NextRequest) {
   try {
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     const { env } = await getCloudflareContext();
     const dbClient = createDB(env.DB);
 
-    // Get the admin (there should only be one)
+    // Get the admin (single-admin system)
     const admin = await dbClient.admin.getAdmin();
     
     if (!admin) {

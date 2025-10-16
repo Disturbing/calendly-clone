@@ -11,6 +11,11 @@ import type {
   CreateBookingSettingsData,
 } from '@/types/availability';
 import type { Booking, CreateBookingData } from '@/types/booking';
+import type {
+  BookingConfig,
+  CreateBookingConfigData,
+  UpdateBookingConfigData,
+} from '@/types/booking-config';
 
 // D1Database type is globally available from cloudflare-env.d.ts
 
@@ -260,8 +265,8 @@ export class BookingsDB {
       .prepare(
         `INSERT INTO bookings (
           admin_id, guest_name, guest_email, start_time, end_time,
-          timezone, notes, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          timezone, notes, additional_guests, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING *`
       )
       .bind(
@@ -272,6 +277,7 @@ export class BookingsDB {
         data.end_time,
         data.timezone,
         data.notes || null,
+        data.additional_guests || null,
         now,
         now
       )
@@ -301,22 +307,236 @@ export class BookingsDB {
     return result;
   }
 
-  async cancelBooking(id: number): Promise<Booking> {
+  async cancelBooking(id: number, reason?: string): Promise<Booking> {
     const now = Math.floor(Date.now() / 1000);
     const result = await this.db
       .prepare(
         `UPDATE bookings 
-         SET status = 'cancelled', updated_at = ?
+         SET status = 'cancelled', cancellation_reason = ?, updated_at = ?
          WHERE id = ?
          RETURNING *`
       )
-      .bind(now, id)
+      .bind(reason || null, now, id)
       .first<Booking>();
 
     if (!result) {
       throw new Error('Failed to cancel booking');
     }
     return result;
+  }
+
+  /**
+   * Get booking by reschedule or cancel token
+   */
+  async getBookingByToken(token: string, tokenType: 'reschedule' | 'cancel'): Promise<Booking | null> {
+    const column = tokenType === 'reschedule' ? 'reschedule_token' : 'cancel_token';
+    const result = await this.db
+      .prepare(`SELECT * FROM bookings WHERE ${column} = ?`)
+      .bind(token)
+      .first<Booking>();
+    return result || null;
+  }
+
+  /**
+   * Update booking with generated tokens
+   */
+  async updateBookingWithTokens(
+    id: number,
+    rescheduleToken: string,
+    cancelToken: string
+  ): Promise<Booking> {
+    const now = Math.floor(Date.now() / 1000);
+    const result = await this.db
+      .prepare(
+        `UPDATE bookings 
+         SET reschedule_token = ?, cancel_token = ?, updated_at = ?
+         WHERE id = ?
+         RETURNING *`
+      )
+      .bind(rescheduleToken, cancelToken, now, id)
+      .first<Booking>();
+
+    if (!result) {
+      throw new Error('Failed to update booking tokens');
+    }
+    return result;
+  }
+
+  /**
+   * Reschedule booking with new times and reason
+   * Generates new tokens for the rescheduled booking
+   */
+  async updateBookingTimes(
+    id: number,
+    startTime: number,
+    endTime: number,
+    reason: string,
+    rescheduleToken: string,
+    cancelToken: string,
+    rescheduledFromId?: number
+  ): Promise<Booking> {
+    const now = Math.floor(Date.now() / 1000);
+    const result = await this.db
+      .prepare(
+        `UPDATE bookings 
+         SET start_time = ?, 
+             end_time = ?, 
+             reschedule_reason = ?,
+             reschedule_token = ?,
+             cancel_token = ?,
+             rescheduled_from_id = ?,
+             updated_at = ?
+         WHERE id = ?
+         RETURNING *`
+      )
+      .bind(
+        startTime,
+        endTime,
+        reason,
+        rescheduleToken,
+        cancelToken,
+        rescheduledFromId || null,
+        now,
+        id
+      )
+      .first<Booking>();
+
+    if (!result) {
+      throw new Error('Failed to update booking times');
+    }
+    return result;
+  }
+
+  /**
+   * Update booking sync status after syncing with Google Calendar
+   */
+  async updateBookingSyncStatus(
+    id: number,
+    syncStatus: 'synced' | 'deleted' | 'declined' | 'error',
+    syncMessage: string | null,
+    attendeeStatus: string | null,
+    eventDeletedAt: number | null
+  ): Promise<Booking> {
+    const now = Math.floor(Date.now() / 1000);
+    const result = await this.db
+      .prepare(
+        `UPDATE bookings 
+         SET sync_status = ?, 
+             sync_message = ?, 
+             attendee_status = ?,
+             event_deleted_at = ?,
+             last_synced_at = ?,
+             updated_at = ?
+         WHERE id = ?
+         RETURNING *`
+      )
+      .bind(
+        syncStatus,
+        syncMessage,
+        attendeeStatus,
+        eventDeletedAt,
+        now,
+        now,
+        id
+      )
+      .first<Booking>();
+
+    if (!result) {
+      throw new Error('Failed to update booking sync status');
+    }
+    return result;
+  }
+}
+
+/**
+ * Booking Configuration queries
+ */
+export class BookingConfigDB {
+  constructor(private db: D1Database) {}
+
+  async getConfig(adminId: number): Promise<BookingConfig | null> {
+    const result = await this.db
+      .prepare('SELECT * FROM booking_config WHERE admin_id = ?')
+      .bind(adminId)
+      .first<BookingConfig>();
+    return result || null;
+  }
+
+  async createConfig(data: CreateBookingConfigData): Promise<BookingConfig> {
+    const now = Math.floor(Date.now() / 1000);
+    const result = await this.db
+      .prepare(
+        `INSERT INTO booking_config (
+          admin_id, max_days_ahead, min_notice_hours, buffer_time,
+          date_range_enabled, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        RETURNING *`
+      )
+      .bind(
+        data.admin_id,
+        data.max_days_ahead ?? 21,
+        data.min_notice_hours ?? 6,
+        data.buffer_time ?? 0,
+        data.date_range_enabled ?? 1,
+        now,
+        now
+      )
+      .first<BookingConfig>();
+
+    if (!result) {
+      throw new Error('Failed to create booking config');
+    }
+    return result;
+  }
+
+  async updateConfig(adminId: number, data: UpdateBookingConfigData): Promise<BookingConfig> {
+    const now = Math.floor(Date.now() / 1000);
+    const fields: string[] = [];
+    const values: unknown[] = [];
+
+    if (data.max_days_ahead !== undefined) {
+      fields.push('max_days_ahead = ?');
+      values.push(data.max_days_ahead);
+    }
+    if (data.min_notice_hours !== undefined) {
+      fields.push('min_notice_hours = ?');
+      values.push(data.min_notice_hours);
+    }
+    if (data.buffer_time !== undefined) {
+      fields.push('buffer_time = ?');
+      values.push(data.buffer_time);
+    }
+    if (data.date_range_enabled !== undefined) {
+      fields.push('date_range_enabled = ?');
+      values.push(data.date_range_enabled);
+    }
+
+    if (fields.length === 0) {
+      throw new Error('No fields to update');
+    }
+
+    fields.push('updated_at = ?');
+    values.push(now);
+    values.push(adminId);
+
+    const query = `UPDATE booking_config SET ${fields.join(', ')} WHERE admin_id = ? RETURNING *`;
+    const result = await this.db
+      .prepare(query)
+      .bind(...values)
+      .first<BookingConfig>();
+
+    if (!result) {
+      throw new Error('Failed to update booking config');
+    }
+    return result;
+  }
+
+  async getOrCreateConfig(adminId: number): Promise<BookingConfig> {
+    const existing = await this.getConfig(adminId);
+    if (existing) {
+      return existing;
+    }
+    return this.createConfig({ admin_id: adminId });
   }
 }
 
@@ -329,5 +549,6 @@ export function createDB(db: D1Database) {
     availability: new AvailabilityDB(db),
     bookingSettings: new BookingSettingsDB(db),
     bookings: new BookingsDB(db),
+    bookingConfig: new BookingConfigDB(db),
   };
 }
